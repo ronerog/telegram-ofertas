@@ -23,7 +23,7 @@
   <form method="post" action="/add" class="form-grid">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     {% if is_admin %}
-    <label>Para
+    <label><span>Para</span>
       <select name="user_id">
         {% for u in users %}
         <option value="{{ u.chat_id }}" {{ "selected" if u.chat_id == uid }}>{{ u.name or u.chat_id }}</option>
@@ -31,13 +31,13 @@
       </select>
     </label>
     {% endif %}
-    <label>Item
+    <label><span>Item</span>
       <input type="text" name="term" placeholder="rx 7600" maxlength="80" required autocomplete="off">
     </label>
-    <label>Ignorar <small>(separe por vírgula)</small>
+    <label><span>Ignorar <small>(separe por vírgula)</small></span>
       <input type="text" name="exclude" placeholder="xt, usado" maxlength="200" autocomplete="off">
     </label>
-    <label>Preço máximo <small>(R$)</small>
+    <label><span>Preço máximo <small>(R$)</small></span>
       <input type="text" name="max_price" placeholder="1.300" maxlength="15" inputmode="decimal" autocomplete="off">
     </label>
     <button class="btn">Adicionar</button>
@@ -66,6 +66,7 @@
           <td data-label="Ignorar">{{ w.exclude or "—" }}</td>
           <td data-label="Máximo">{{ w.max_price|money if w.max_price else "sem limite" }}</td>
           <td class="actions">
+<div class="actions__inner">
             <form method="post" action="/toggle/{{ w.id }}">
               <input type="hidden" name="csrf" value="{{ csrf }}">
               <button class="btn btn--ghost btn--sm">{{ "Pausar" if w.active else "Ativar" }}</button>
@@ -74,6 +75,7 @@
               <input type="hidden" name="csrf" value="{{ csrf }}">
               <button class="btn btn--danger btn--sm">Remover</button>
             </form>
+</div>
           </td>
         </tr>
         {% endfor %}
@@ -121,12 +123,14 @@
           <td data-label="Nome">{{ u.name or "—" }}</td>
           <td data-label="Chat ID" class="muted">{{ u.chat_id }}</td>
           <td class="actions">
+<div class="actions__inner">
             {% if u.chat_id != admin_chat_id %}
             <form method="post" action="/user/delete/{{ u.chat_id }}" data-confirm="Remover {{ u.name or u.chat_id }} e todas as buscas dessa conta?">
               <input type="hidden" name="csrf" value="{{ csrf }}">
               <button class="btn btn--danger btn--sm">Remover</button>
             </form>
             {% endif %}
+</div>
           </td>
         </tr>
         {% endfor %}

@@ -333,6 +333,11 @@ tr.is-off td {
 }
 
 .actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.actions__inner {
   display: flex;
   gap: 0.4rem;
   justify-content: flex-end;
@@ -376,7 +381,11 @@ tr.is-off td {
   }
 
   .actions {
-    justify-content: flex-start;
+    width: auto;
     padding-top: 0.5rem;
+  }
+
+  .actions__inner {
+    justify-content: flex-start;
   }
 }
