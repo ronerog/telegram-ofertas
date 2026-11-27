@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="hero">
+  <h1>Receba um aviso quando o item que você quer entrar em promoção</h1>
+  <p class="hero__lead">
+    Cadastre o produto (ex.: <b>RX 7600</b>, <b>SSD NVMe 1TB</b>) e o preço máximo.
+    Quando ele aparecer nos grupos de ofertas, você recebe uma mensagem no Telegram.
+  </p>
+  <div class="login-box">
+    <script async src="https://telegram.org/js/telegram-widget.js?22"
+            data-telegram-login="{{ bot_username }}"
+            data-size="large"
+            data-radius="8"
+            data-auth-url="/auth/telegram"
+            data-request-access="write"></script>
+  </div>
+  <p class="muted">Entre com o Telegram. Não pedimos telefone, senha nem acesso às suas conversas.</p>
+</section>
+
+<section class="features">
+  <article class="card feature">
+    <h2>Busca tolerante</h2>
+    <p>Encontra “RX7600”, “rx-7600” e até erros de digitação. Números como modelo e capacidade precisam bater exatamente.</p>
+  </article>
+  <article class="card feature">
+    <h2>Filtro de preço</h2>
+    <p>Defina um valor máximo e ignore palavras como “usado” ou “XT”.</p>
+  </article>
+  <article class="card feature">
+    <h2>Sem repetição</h2>
+    <p>A mesma oferta repostada em vários grupos gera só um aviso.</p>
+  </article>
+</section>
+{% endblock %}

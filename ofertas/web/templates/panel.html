@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<form method="post" action="/logout">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="btn btn--ghost">Sair</button>
+</form>
+{% endblock %}
+
+{% block content %}
+<p class="notice">
+  Monitorando: <b>{{ groups }}</b>. Os avisos chegam pelo bot
+  <a href="https://t.me/{{ bot_username }}" target="_blank" rel="noopener noreferrer">@{{ bot_username }}</a>.
+  Se não receber, abra o bot e envie <code>/start</code>.
+</p>
+
+{% if error %}
+<div class="alert" role="alert">{{ error }}</div>
+{% endif %}
+
+<section class="card">
+  <h2>Nova busca</h2>
+  <form method="post" action="/add" class="form-grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if is_admin %}
+    <label>Para
+      <select name="user_id">
+        {% for u in users %}
+        <option value="{{ u.chat_id }}" {{ "selected" if u.chat_id == uid }}>{{ u.name or u.chat_id }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label>Item
+      <input type="text" name="term" placeholder="rx 7600" maxlength="80" required autocomplete="off">
+    </label>
+    <label>Ignorar <small>(separe por vírgula)</small>
+      <input type="text" name="exclude" placeholder="xt, usado" maxlength="200" autocomplete="off">
+    </label>
+    <label>Preço máximo <small>(R$)</small>
+      <input type="text" name="max_price" placeholder="1.300" maxlength="15" inputmode="decimal" autocomplete="off">
+    </label>
+    <button class="btn">Adicionar</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card__head">
+    <h2>{{ "Todas as buscas" if is_admin else "Suas buscas" }}</h2>
+    {% if not is_admin %}<span class="muted">{{ watches|length }} de {{ max_watches }}</span>{% endif %}
+  </div>
+  {% if watches %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          {% if is_admin %}<th>Usuário</th>{% endif %}
+          <th>Item</th><th>Ignorar</th><th>Máximo</th><th class="actions-col"><span class="sr-only">Ações</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for w in watches %}
+        <tr class="{{ '' if w.active else 'is-off' }}">
+          {% if is_admin %}<td data-label="Usuário">{{ w.uname }}</td>{% endif %}
+          <td data-label="Item"><b>{{ w.term }}</b>{% if not w.active %} <span class="tag">pausada</span>{% endif %}</td>
+          <td data-label="Ignorar">{{ w.exclude or "—" }}</td>
+          <td data-label="Máximo">{{ w.max_price|money if w.max_price else "sem limite" }}</td>
+          <td class="actions">
+            <form method="post" action="/toggle/{{ w.id }}">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button class="btn btn--ghost btn--sm">{{ "Pausar" if w.active else "Ativar" }}</button>
+            </form>
+            <form method="post" action="/delete/{{ w.id }}" data-confirm="Remover a busca “{{ w.term }}”?">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button class="btn btn--danger btn--sm">Remover</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Nenhuma busca cadastrada ainda. Adicione a primeira acima.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Últimos alertas</h2>
+  {% if matches %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Quando</th><th>Busca</th><th>Grupo</th><th>Preço</th><th><span class="sr-only">Link</span></th></tr></thead>
+      <tbody>
+        {% for m in matches %}
+        <tr>
+          <td data-label="Quando">{{ m.ts|when }}</td>
+          <td data-label="Busca">{{ m.term or "(removida)" }}</td>
+          <td data-label="Grupo">{{ m.chat or "" }}</td>
+          <td data-label="Preço">{{ m.price|money if m.price else "—" }}</td>
+          <td>{% if m.link %}<a href="{{ m.link }}" target="_blank" rel="noopener noreferrer">abrir</a>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Nenhum alerta ainda.</p>
+  {% endif %}
+</section>
+
+{% if is_admin %}
+<section class="card">
+  <h2>Usuários <span class="muted">({{ users|length }})</span></h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Nome</th><th>Chat ID</th><th><span class="sr-only">Ações</span></th></tr></thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td data-label="Nome">{{ u.name or "—" }}</td>
+          <td data-label="Chat ID" class="muted">{{ u.chat_id }}</td>
+          <td class="actions">
+            {% if u.chat_id != admin_chat_id %}
+            <form method="post" action="/user/delete/{{ u.chat_id }}" data-confirm="Remover {{ u.name or u.chat_id }} e todas as buscas dessa conta?">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button class="btn btn--danger btn--sm">Remover</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
