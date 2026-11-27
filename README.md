@@ -1,33 +1,154 @@
-# Monitor de Ofertas do Telegram
+<h1 align="center">🔎 Monitor de Ofertas do Telegram</h1>
 
-Lê grupos e canais de promoções do Telegram e avisa você (e quem mais se cadastrar) quando aparece o item que você procura, abaixo do preço que você definiu.
+<p align="center">
+  <b>Nunca mais perca uma promoção.</b><br>
+  Lê dezenas de grupos de ofertas em tempo real e avisa você no Telegram, em segundos, quando aparece o produto que você procura, no preço que você quer pagar.
+</p>
 
-- **Busca tolerante:** encontra "RX7600", "rx-7600" e "RX Radeon 7600", e aceita plural, acento e erro de digitação ("Notbook" encontra "notebook"). Números como modelo e capacidade precisam bater exatamente: "7600" nunca casa com "7700".
-- **Filtros:** preço máximo e palavras a ignorar (ex.: `xt, usado`).
-- **Sem repetição:** a mesma oferta repostada em vários grupos gera só um aviso.
-- **Vários usuários:** cada pessoa entra com o Telegram no painel web e gerencia as próprias buscas, ou usa os comandos do bot.
+<p align="center">
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white">
+  <img alt="aiohttp" src="https://img.shields.io/badge/aiohttp-async-2C5BB4">
+  <img alt="Telethon" src="https://img.shields.io/badge/Telethon-MTProto-26A5E4?logo=telegram&logoColor=white">
+  <img alt="Testes" src="https://img.shields.io/badge/testes-100%2B-success">
+  <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-green">
+</p>
 
-## Como funciona
+---
 
-```
- Grupos de ofertas ──▶ Conta leitora (Telethon) ──▶ Busca aproximada ──▶ Bot ──▶ Aviso no Telegram
-                                                          ▲
-                              Painel web / comandos ──────┘  (cadastro das buscas, SQLite)
-```
+## O problema
 
-| Peça | O que faz |
+Grupos de promoção publicam centenas de ofertas por dia. A boa, aquela placa de vídeo com 30% de desconto, dura minutos. Ninguém consegue ler tudo, e os alertas das lojas chegam tarde.
+
+Buscar por palavra-chave também falha, porque cada grupo escreve de um jeito:
+
+> `RX7600` · `rx-7600` · `Radeon RX 7600` · `Placa AMD RX Radeon 7600 8GB` · `PlayStation` × `Play Station` · `Cupom` × `CUPONS` · `Mecânico` × `mecanico` × `Mecanicoo`
+
+Uma busca exata (ou um regex) perde a maioria dessas variações. Uma busca "solta" demais faz pior: avisa de `RX 7700` quando você queria `RX 7600`.
+
+## A solução
+
+Você cadastra o que quer (`rx 7600`, até R$ 1.300, ignorando `xt` e `usado`) e o monitor faz o resto:
+
+- **Lê tudo em tempo real.** Uma conta do Telegram participa dos grupos e recebe cada mensagem nova pelo protocolo MTProto, sem raspar páginas.
+- **Entende como as pessoas escrevem.** A busca aproximada tolera erro de digitação, plural, acento, hífen e palavras quebradas.
+- **Não erra o modelo.** Números são sempre exatos: `7600` nunca casa com `7700`, e `1TB` nunca casa com `2TB`.
+- **Filtra pelo seu preço.** Extrai os valores em R$ da mensagem e só avisa se estiver dentro do seu limite.
+- **Não repete.** A mesma oferta repostada em 10 grupos gera um aviso só.
+- **Atende várias pessoas.** Cada uma entra com o Telegram no painel web (sem senha, sem telefone) ou fala direto com o bot.
+
+## 🧠 O algoritmo de busca
+
+O coração do projeto é o [`ofertas/matcher.py`](ofertas/matcher.py): uma busca aproximada feita sob medida para anúncios de produtos, em quatro etapas.
+
+### 1. Normalização ([`text.py`](ofertas/text.py))
+
+Mensagem e busca passam pela mesma normalização. Assim, comparar uma com a outra fica justo:
+
+| Etapa | Exemplo |
 |---|---|
-| **Conta leitora** | Uma conta de usuário do Telegram (a sua) que participa dos grupos. O app lê as mensagens novas por ela. |
-| **Bot** | Criado no @BotFather. Recebe os comandos e envia os avisos. |
-| **Painel web** | Login com o Telegram Login Widget. Não pede telefone nem senha. |
+| minúsculas e sem acento (Unicode NFKD) | `Mecânico` → `mecanico` |
+| letras e números viram tokens separados | `RX7600` → `rx` `7600` · `1TB` → `1` `tb` |
+| pontuação e emoji são descartados | `🔥RX-7600!` → `rx` `7600` |
+| plural do português vira singular | `cupons` → `cupom` · `promoções` → `promocao` · `notebooks` → `notebook` |
+| vírgula decimal vira ponto | `USB 3,0` → `usb` `3.0` |
 
-## Rodando localmente
+### 2. Comparação token a token, com regras diferentes por tipo
 
-Requisitos: Python 3.10 ou superior, uma conta em [my.telegram.org](https://my.telegram.org) e um bot criado no [@BotFather](https://t.me/BotFather).
+Nem todo token pode ser "aproximado". Essa é a decisão que separa um alerta útil de um alerta irritante:
+
+| Token | Regra | Por quê |
+|---|---|---|
+| **Números** (`7600`, `16`, `3.0`) | igualdade exata | o modelo e a capacidade definem o produto |
+| **Palavras de até 3 letras** (`rx`, `xt`, `ssd`) | igualdade exata | em palavra curta, uma letra muda tudo (`xt` ≠ `x`) |
+| **Palavras maiores** | similaridade de Levenshtein normalizada ≥ 85% ([RapidFuzz](https://github.com/rapidfuzz/RapidFuzz), em C++) | tolera `Notbook`, `Mecanicoo`, `Gamers` |
+
+A comparação aproximada usa `rapidfuzz.process.extract`, que compara um token contra todas as palavras da mensagem de uma vez, em código nativo.
+
+### 3. Palavras quebradas e juntas
+
+Cada par de palavras vizinhas também vira um candidato concatenado, tanto na mensagem quanto na busca. Por isso `play station` encontra `PlayStation`, e `playstation` encontra `Play Station`.
+
+### 4. Proximidade
+
+Encontrar os tokens soltos pela mensagem não basta. Eles precisam estar perto um do outro: dentro de uma janela de `len(busca) + 3` palavras. Assim, `rx 7600` encontra `AMD RX Radeon 7600`, mas não um texto que fala de "RX" no começo e tem "7600" perdido no rodapé. As palavras de **ignorar** usam o mesmo algoritmo: se qualquer uma aparecer, a oferta é descartada.
+
+### Na prática
+
+| Busca | Mensagem | Resultado |
+|---|---|---|
+| `rx 7600` | 🔥 Placa de Vídeo **RX7600** 8GB por R$ 1.299 | ✅ |
+| `rx 7600` | AMD **RX** Radeon **7600** | ✅ |
+| `rx 7600` | Placa RX **7700** XT | ❌ número diferente |
+| `ssd nvme 1tb` | **SSD** Kingston NV2 **1TB NVMe** | ✅ ordem não importa |
+| `monitor gamer` | **Monitores Gamers** LG 144hz | ✅ plural |
+| `notebook` | **Notbook** Lenovo | ✅ erro de digitação |
+| `playstation 5` | Console **Play Station 5** | ✅ palavra quebrada |
+| `cupons` | 🎟️ **CUPOM**: BLACK50 | ✅ singular/plural |
+| `mouse` | House of the Dragon | ❌ palavra curta, similaridade baixa |
+
+### Desempenho
+
+Cada mensagem é indexada uma única vez (`TextIndex`), e o resultado de cada token fica em cache durante aquela mensagem. Buscas diferentes que compartilham palavras, como `rx 7600` e `rx 7600 xt`, reaproveitam o trabalho. **Comparar uma mensagem contra 3.000 buscas cadastradas leva cerca de 3 ms.**
+
+### Preço e repetição
+
+- [`prices.py`](ofertas/prices.py) extrai todos os valores `R$ 1.299,90` / `R$1299` da mensagem e usa o menor para comparar com o seu limite.
+- [`dedupe.py`](ofertas/dedupe.py) identifica a oferta pelos links (ou pelo texto normalizado, se não houver link) e guarda o hash SHA-256 por 6 horas. O mesmo produto repostado em vários grupos avisa uma vez só.
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+    G[Grupos de ofertas] -->|MTProto| R[Leitor<br/>Telethon]
+    R --> M[Busca aproximada<br/>+ preço + dedupe]
+    M -->|match| B[Bot API]
+    B --> U((Usuário))
+    U -->|comandos| B
+    U -->|login Telegram| W[Painel web<br/>aiohttp + Jinja2]
+    W --- DB[(SQLite)]
+    M --- DB
+```
+
+```
+ofertas/
+├── text.py · matcher.py      normalizacao e busca aproximada (puras, sem I/O)
+├── prices.py · dedupe.py     precos em R$ e deduplicacao (puras)
+├── config.py                 Settings imutavel, validado a partir do ambiente
+├── db.py · repository.py     schema SQLite com migracao e todo o SQL (parametrizado)
+├── services.py               regras de negocio
+├── reader.py                 leitor dos grupos (Telethon)
+├── bot/                      comandos e long polling da Bot API
+└── web/                      painel: rotas, seguranca, templates e estaticos
+```
+
+Os módulos de domínio são funções puras, sem rede nem banco, então dá para testar tudo sem o Telegram. A configuração é lida uma vez, validada, e injetada nas camadas. Não há estado global espalhado.
+
+## 🔒 Segurança
+
+O painel é público, então foi tratado como tal:
+
+- **Login sem senha** pelo [Telegram Login Widget](https://core.telegram.org/widgets/login), com assinatura HMAC-SHA256 verificada em tempo constante e validade curta.
+- **Sessão** em cookie assinado (`HttpOnly`, `Secure`, `SameSite=Lax`).
+- **CSRF**: token por sessão em todo formulário, além da checagem de `Origin`/`Referer`.
+- **Content Security Policy** estrita, sem script inline, mais `X-Frame-Options`, HSTS e `nosniff`.
+- **Autorização** no servidor: cada usuário só vê e altera as próprias buscas.
+- **XSS**: templates Jinja2 com autoescape. **SQL injection**: 100% de consultas parametrizadas.
+- **Limite de requisições** no login, no painel e no bot.
+- **Logs sem segredos**: a query string do login, que carrega dados assinados, nunca é gravada.
+
+Tudo isso é coberto por testes. Para relatar uma vulnerabilidade, veja [SECURITY.md](SECURITY.md).
+
+## Qualidade
+
+- **Mais de 100 testes automatizados** (pytest): busca, preços, login, sessão, CSRF, controle de acesso, escape de HTML, comandos do bot e migração do banco.
+- **Lint e formatação** com [ruff](https://github.com/astral-sh/ruff), e **CI** no GitHub Actions em Python 3.10 e 3.12.
+
+## Rodando
+
+Requisitos: Python 3.10+, credenciais em [my.telegram.org](https://my.telegram.org) e um bot do [@BotFather](https://t.me/BotFather).
 
 ```bash
-git clone https://github.com/<seu-usuario>/telegram-ofertas.git
-cd telegram-ofertas
+git clone <url-deste-repositorio> telegram-ofertas && cd telegram-ofertas
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
@@ -36,55 +157,30 @@ cp .env.example .env             # preencha as variaveis obrigatorias
 python main.py
 ```
 
-O painel abre em `http://localhost:80`. Troque com `PORT=8080` se precisar. O cookie de sessão é `Secure`, então o login no painel só funciona por HTTPS. Para testar o login localmente, use um túnel HTTPS (ex.: `cloudflared`) e configure o domínio no @BotFather com `/setdomain`.
+Todas as variáveis estão documentadas no [`.env.example`](.env.example). O login no painel exige HTTPS, porque o cookie é `Secure`. Para testar localmente, use um túnel HTTPS e configure o domínio no @BotFather com `/setdomain`.
 
-## Variáveis de ambiente
-
-Todas estão documentadas em [`.env.example`](.env.example). As principais:
-
-| Variável | Obrigatória | Descrição |
-|---|---|---|
-| `API_ID`, `API_HASH` | sim | Credenciais da conta leitora (my.telegram.org) |
-| `SESSION_STRING` | sim | Sessão da conta leitora, gerada por `scripts/gerar_sessao.py` |
-| `BOT_TOKEN`, `BOT_USERNAME` | sim | Bot que envia os avisos |
-| `ADMIN_CHAT_ID` | sim | Seu chat id. O admin vê e gerencia todas as buscas |
-| `SESSION_SECRET` | recomendada | Segredo dos cookies do painel (32+ caracteres) |
-| `PUBLIC_URL` | recomendada | URL do painel, usada no comando `/painel` |
-| `GROUPS` | não | Limita a leitura a alguns grupos. Vazio = todos |
-| `FUZZY_THRESHOLD`, `FUZZY_MAX_GAP` | não | Ajuste fino da busca aproximada |
-
-## Comandos do bot
+### Comandos do bot
 
 ```
-/start                                   cadastra você
-/add rx 7600 | ignorar: xt, usado | ate: 1300
-/lista                                   mostra suas buscas
+/start                                          cadastra voce
+/add rx 7600 | ignorar: xt, usado | ate: 1300   nova busca (so o item e obrigatorio)
+/lista                                          suas buscas
 /pausar ID   /ativar ID   /remover ID
-/painel                                  link do painel web
+/painel                                         link do painel web
 ```
 
-Comandos só do admin: `/usuarios` e `/revogar CHAT_ID`.
+### Deploy
 
-## Deploy no Square Cloud
+O projeto roda em qualquer lugar com Python. Para o [Square Cloud](https://squarecloud.app), `python scripts/build_zip.py` gera o pacote de deploy. O banco (`data/`) não entra no pacote, e o bot envia um backup diário ao admin.
 
-1. Gere o zip: `python scripts/build_zip.py`. No primeiro deploy, use `--com-config` para incluir o `squarecloud.app` (troque o `SUBDOMAIN` antes).
-2. Configure as variáveis de ambiente no painel do Square Cloud.
-3. Nas atualizações, envie o zip em **Envio de alterações**, com destino `/` e **Reiniciar a aplicação** marcado.
+## Stack
 
-O banco fica em `data/ofertas.db` e não vai no zip, então as atualizações não apagam usuários e buscas. O bot também envia uma cópia do banco ao admin a cada 24 h (`BACKUP_HOURS`).
-
-## Segurança
-
-- A `SESSION_STRING` dá **acesso total** à conta leitora. Nunca a commite nem a compartilhe. Se vazar, encerre a sessão em *Configurações > Dispositivos* no Telegram.
-- O painel usa cookie assinado (HttpOnly, Secure, SameSite), token CSRF em todos os formulários, CSP estrita sem scripts inline, limite de requisições e login validado por HMAC com validade curta.
-- O log de acesso não grava query strings, porque a URL de login do Telegram traz dados assinados.
-
-Para relatar uma vulnerabilidade, veja [SECURITY.md](SECURITY.md).
+**Python 3.10+** · **Telethon** (MTProto) · **aiohttp** (servidor web e cliente da Bot API, tudo assíncrono) · **RapidFuzz** · **Jinja2** · **SQLite** · **pytest** · **ruff** · **GitHub Actions**
 
 ## Aviso
 
-A leitura dos grupos usa uma conta de usuário via API do Telegram. Use com moderação e respeite os [Termos de Serviço do Telegram](https://telegram.org/tos) e as regras de cada grupo.
+A leitura dos grupos usa uma conta de usuário pela API oficial do Telegram. Use com moderação e respeite os [Termos de Serviço do Telegram](https://telegram.org/tos) e as regras de cada grupo.
 
 ## Contribuindo
 
-Veja [CONTRIBUTING.md](CONTRIBUTING.md). Licença [MIT](LICENSE).
+Issues e PRs são bem-vindos. Veja o [CONTRIBUTING.md](CONTRIBUTING.md). Licença [MIT](LICENSE).
