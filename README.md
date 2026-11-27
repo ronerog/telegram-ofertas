@@ -4,7 +4,7 @@ Lê dezenas de grupos de promoção do Telegram em tempo real e avisa você, em 
 
 <p align="center">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white">
-  <img alt="Testes" src="https://img.shields.io/badge/testes-100%2B-success">
+  <a href="https://github.com/ronerog/telegram-ofertas/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ronerog/telegram-ofertas/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Lint: ruff" src="https://img.shields.io/badge/lint-ruff-D7FF64">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-green">
 </p>
