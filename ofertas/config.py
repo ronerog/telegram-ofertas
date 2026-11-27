@@ -94,14 +94,19 @@ class _Reader:
 
     def _range(self, name, value, lo, hi):
         if (lo is not None and value < lo) or (hi is not None and value > hi):
-            self.errors.append(f"{name} fora do intervalo permitido ({lo} a {hi})")
+            limits = " e ".join(
+                x for x in (f">= {lo}" if lo is not None else "", f"<= {hi}" if hi is not None else "") if x
+            )
+            self.errors.append(f"{name} fora do intervalo permitido ({limits})")
         return value
 
 
 def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
     r = _Reader(env)
-    api_id = r.int("API_ID", 0, lo=1)
-    if not (env.get("API_ID") or "").strip():
+    if (env.get("API_ID") or "").strip():
+        api_id = r.int("API_ID", 0, lo=1)
+    else:
+        api_id = 0
         r.errors.append("API_ID e obrigatoria")
     admin = (env.get("ADMIN_CHAT_ID") or env.get("NOTIFY_CHAT_ID") or "").strip()
     if not admin:
