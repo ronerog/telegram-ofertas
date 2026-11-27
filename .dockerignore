@@ -1,0 +1,24 @@
+# Segredos e dados nunca entram na imagem (passe por env_file / volume)
+.env
+.env.*
+*.session
+*.session-journal
+data/
+*.db
+*.db-*
+
+# Desenvolvimento
+.git/
+.github/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+tests/
+docs/
+dist/
+*.zip
+.vscode/
+.idea/

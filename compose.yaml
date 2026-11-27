@@ -1,0 +1,24 @@
+services:
+  ofertas:
+    build: .
+    image: telegram-ofertas
+    container_name: telegram-ofertas
+    env_file: .env
+    environment:
+      PORT: "8080"
+      DB_PATH: /app/data/ofertas.db
+    ports:
+      - "127.0.0.1:8080:8080" # so local; exponha via proxy reverso com HTTPS
+    volumes:
+      - ofertas-data:/app/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  ofertas-data:

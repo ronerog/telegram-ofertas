@@ -131,10 +131,27 @@ _O tema acompanha a preferência do sistema. No celular, as tabelas viram cartõ
 
 ## Como rodar
 
-Requisitos: Python 3.10+, credenciais em [my.telegram.org](https://my.telegram.org) e um bot criado no [@BotFather](https://t.me/BotFather).
+Requisitos: credenciais em [my.telegram.org](https://my.telegram.org) e um bot criado no [@BotFather](https://t.me/BotFather).
+
+### Com Docker
 
 ```bash
-git clone <url-deste-repositorio> telegram-ofertas && cd telegram-ofertas
+git clone https://github.com/ronerog/telegram-ofertas.git && cd telegram-ofertas
+cp .env.example .env
+docker compose run --rm ofertas python scripts/gerar_sessao.py   # gera a SESSION_STRING
+# preencha o .env com as credenciais e a SESSION_STRING
+docker compose up -d --build
+docker compose logs -f
+```
+
+A imagem é `python:3.12-slim` em dois estágios, com cerca de 250 MB. O processo roda como usuário sem privilégios, com sistema de arquivos somente leitura e sem capabilities. Segredos entram só pelo `.env`, em tempo de execução, e o `.dockerignore` impede que `.env`, banco e sessões entrem na imagem. O banco fica no volume `ofertas-data`, então atualizar o container não apaga nada. O painel escuta em `127.0.0.1:8080`: para expor na internet, coloque um proxy reverso com HTTPS na frente (Caddy, Nginx ou Traefik).
+
+### Sem Docker
+
+Requer Python 3.10+.
+
+```bash
+git clone https://github.com/ronerog/telegram-ofertas.git && cd telegram-ofertas
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
@@ -172,6 +189,7 @@ Para o [Square Cloud](https://squarecloud.app), `python scripts/build_zip.py` ge
 - **Web e bot:** aiohttp (servidor e cliente, 100% assíncrono) e Jinja2
 - **Dados:** SQLite, com migração automática de schema
 - **Qualidade:** pytest, pytest-aiohttp, ruff e GitHub Actions (Python 3.10 e 3.12)
+- **Infra:** Docker multi-stage (não-root, somente leitura) e Docker Compose
 
 ## Aviso
 
